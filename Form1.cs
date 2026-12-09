@@ -812,7 +812,6 @@ namespace NothingMusic
             {
                 settingsForm = new AudioSettingsForm(audioSettings);
                 settingsForm.SettingsChanged += OnAudioSettingsChanged;
-                settingsForm.SiteRequested += NavigateToSite;
                 settingsForm.Owner = this;
             }
 
@@ -849,23 +848,5 @@ namespace NothingMusic
         }
 
         /// <summary>Переключает сайт в окне (вкладки YouTube/YouTube Music/Яндекс Музыка/SoundCloud или свой URL).</summary>
-        private void NavigateToSite(string url)
-        {
-            string target = AudioSettings.NormalizeUrl(url);
-            audioSettings.SiteUrl = target;
-            audioSettings.Save();
-
-            if (webView?.CoreWebView2 == null)
-                return;
-
-            try
-            {
-                webView.CoreWebView2.Navigate(target);
-            }
-            catch
-            {
-                // WebView может быть занят навигацией — повторный клик просто попробует снова
-            }
-        }
     }
 }

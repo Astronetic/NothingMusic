@@ -21,9 +21,7 @@
     <EmbeddedResource Include="close.png" />
     <EmbeddedResource Include="ico.ico" />
     <EmbeddedResource Include="audio-effects.js" />
-    <!-- Шрифт Pixelify Sans (SIL OFL) для пиксельных заголовков; без него — Segoe UI -->
-    <EmbeddedResource Include="PixelifySans.ttf" Condition="Exists('PixelifySans.ttf')" LogicalName="NothingMusic.PixelifySans.ttf" />
-    <!-- Необязательные картинки: положите settings.png / logo.png в папку проекта -->
+    <EmbeddedResource Include="Roboto-Regular.ttf" Condition="Exists('Roboto-Regular.ttf')" LogicalName="NothingMusic.Roboto-Regular.ttf" />
     <EmbeddedResource Include="settings.png" Condition="Exists('settings.png')" />
     <EmbeddedResource Include="logo.png" Condition="Exists('logo.png')" />
     <EmbeddedResource Include="tray.ico" Condition="Exists('tray.ico')" />

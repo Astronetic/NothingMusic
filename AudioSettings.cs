@@ -31,7 +31,9 @@ namespace NothingMusic
         public string SiteUrl { get; set; } = DefaultSiteUrl;
 
         // --- интерфейс ---
-        public int SliderWheelZone { get; set; } = 22; // размер зоны у ползунка для прокрутки колесом
+        public int SliderWheelZone { get; set; } = 22;
+        public bool SliderWheelEnabled { get; set; } = true;
+        public double MenuOpacity { get; set; } = 1.0; // размер зоны у ползунка для прокрутки колесом
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -57,6 +59,7 @@ namespace NothingMusic
             if (WindowTitle.Length > 80) WindowTitle = WindowTitle.Substring(0, 80);
             SiteUrl = NormalizeUrl(SiteUrl);
             SliderWheelZone = Math.Clamp(SliderWheelZone, 8, 60);
+            MenuOpacity = Math.Clamp(MenuOpacity, 0.35, 1.0);
             return this;
         }
 

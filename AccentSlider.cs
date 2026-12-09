@@ -7,17 +7,19 @@ using System.Windows.Forms;
 
 namespace NothingMusic
 {
-    /// <summary>
-    /// Ползунок с градиентной заливкой (тёмная тема).
-    /// </summary>
     internal sealed class AccentSlider : Control
     {
         private double _minimum;
         private double _maximum = 1;
         private double _value;
+        private double _targetValue;
+        private double _displayValue;
         private double _step;
         private bool _dragging;
         private bool _hover;
+        private float _hoverAmount;
+        private float _hoverTarget;
+        private readonly Timer _animTimer = new() { Interval = 15 };
 
         private const int SidePadding = 9;
 
@@ -29,14 +31,15 @@ namespace NothingMusic
                      | ControlStyles.ResizeRedraw, true);
 
             BackColor = Color.FromArgb(16, 16, 16);
-            Height = 26;
+            Height = 28;
             Cursor = Cursors.Hand;
             AccentColor = Color.FromArgb(255, 255, 255);
+
+            _animTimer.Tick += (s, e) => Animate();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            // всегда полностью заливаем фон — иначе старые кадры «просвечивают»
             e.Graphics.Clear(BackColor);
         }
 
@@ -52,9 +55,11 @@ namespace NothingMusic
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public Color ThumbColor { get; set; } = Color.FromArgb(16, 16, 16);
 
-        /// <summary>Размер зоны вокруг ползунка, в которой колесо мыши меняет значение (пиксели).</summary>
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public int WheelZoneSize { get; set; } = 22;
+
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool WheelEnabled { get; set; } = true;
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public double Minimum
@@ -64,7 +69,7 @@ namespace NothingMusic
             {
                 _minimum = value;
                 if (_maximum < _minimum) _maximum = _minimum;
-                SetValue(_value, false);
+                SetValueInternal(_value, false, true);
                 Invalidate();
             }
         }
@@ -77,7 +82,7 @@ namespace NothingMusic
             {
                 _maximum = value;
                 if (_minimum > _maximum) _minimum = _maximum;
-                SetValue(_value, false);
+                SetValueInternal(_value, false, true);
                 Invalidate();
             }
         }
@@ -93,37 +98,72 @@ namespace NothingMusic
         public double Value
         {
             get => _value;
-            set => SetValue(value, true);
+            set => SetValueInternal(value, true, true);
         }
 
         public event EventHandler? ValueChanged;
 
-        private bool SetValue(double value, bool raiseEvent)
+        private void SetValueInternal(double value, bool raiseEvent, bool snapDisplay)
         {
             double v = Math.Clamp(value, _minimum, _maximum);
             if (_step > 0)
                 v = _minimum + Math.Round((v - _minimum) / _step) * _step;
             v = Math.Clamp(v, _minimum, _maximum);
 
-            if (Math.Abs(v - _value) < 1e-9)
-                return false;
+            _targetValue = v;
+            if (snapDisplay || !WindowsEffects.AnimationsEnabled)
+                _displayValue = v;
 
+            bool changed = Math.Abs(v - _value) >= 1e-9;
             _value = v;
+
+            if (!snapDisplay && WindowsEffects.AnimationsEnabled)
+                _animTimer.Start();
+            else
+                _displayValue = v;
+
             Invalidate();
 
-            if (raiseEvent)
+            if (changed && raiseEvent)
                 ValueChanged?.Invoke(this, EventArgs.Empty);
+        }
 
-            return true;
+        private void Animate()
+        {
+            bool moving = false;
+
+            double diff = _targetValue - _displayValue;
+            if (Math.Abs(diff) > 0.0005)
+            {
+                _displayValue += diff * 0.28;
+                moving = true;
+            }
+            else
+            {
+                _displayValue = _targetValue;
+            }
+
+            float hDiff = _hoverTarget - _hoverAmount;
+            if (Math.Abs(hDiff) > 0.01f)
+            {
+                _hoverAmount += hDiff * 0.25f;
+                moving = true;
+            }
+            else
+            {
+                _hoverAmount = _hoverTarget;
+            }
+
+            if (!moving)
+                _animTimer.Stop();
+
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-
-            // всегда заливаем фон: иначе видны остатки предыдущего кадра из буфера
             g.Clear(BackColor);
-
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             int trackHeight = 6;
@@ -135,7 +175,7 @@ namespace NothingMusic
             using (var trackBrush = new SolidBrush(TrackColor))
                 g.FillPath(trackBrush, trackPath);
 
-            double ratio = _maximum > _minimum ? (_value - _minimum) / (_maximum - _minimum) : 0;
+            double ratio = _maximum > _minimum ? (_displayValue - _minimum) / (_maximum - _minimum) : 0;
             ratio = Math.Clamp(ratio, 0, 1);
 
             int fillWidth = (int)Math.Round(trackRect.Width * ratio);
@@ -150,10 +190,11 @@ namespace NothingMusic
             }
 
             int thumbRadius = 7;
-            int glowRadius = (_dragging || _hover) ? 12 : 10;
+            int glowRadius = (int)Math.Round(10 + 2 * _hoverAmount);
             int thumbX = trackRect.X + (int)Math.Round(trackRect.Width * ratio);
 
-            using (var glow = new SolidBrush(Color.FromArgb(_dragging || _hover ? 80 : 40, AccentColor)))
+            int glowAlpha = (int)Math.Round(38 + 40 * _hoverAmount);
+            using (var glow = new SolidBrush(Color.FromArgb(glowAlpha, AccentColor)))
                 g.FillEllipse(glow, thumbX - glowRadius, cy - glowRadius, glowRadius * 2, glowRadius * 2);
 
             var thumbRect = new Rectangle(thumbX - thumbRadius, cy - thumbRadius, thumbRadius * 2, thumbRadius * 2);
@@ -175,11 +216,11 @@ namespace NothingMusic
             return path;
         }
 
-        private void SetFromX(int x)
+        private void SetFromX(int x, bool snapDisplay)
         {
             int width = Math.Max(1, Width - SidePadding * 2);
             double ratio = Math.Clamp((x - SidePadding) / (double)width, 0, 1);
-            Value = _minimum + ratio * (_maximum - _minimum);
+            SetValueInternal(_minimum + ratio * (_maximum - _minimum), true, snapDisplay);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -188,7 +229,9 @@ namespace NothingMusic
             if (e.Button != MouseButtons.Left) return;
             _dragging = true;
             Capture = true;
-            SetFromX(e.X);
+            SetFromX(e.X, true);
+            _hoverTarget = 1f;
+            _hoverAmount = 1f;
             Invalidate();
         }
 
@@ -198,7 +241,7 @@ namespace NothingMusic
 
             if (_dragging)
             {
-                SetFromX(e.X);
+                SetFromX(e.X, true);
                 return;
             }
 
@@ -206,8 +249,11 @@ namespace NothingMusic
             if (inside != _hover)
             {
                 _hover = inside;
-                Invalidate();
+                _hoverTarget = inside ? 1f : 0f;
+                _animTimer.Start();
             }
+
+
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -222,21 +268,23 @@ namespace NothingMusic
         {
             base.OnMouseLeave(e);
             _hover = false;
-            if (!_dragging) Invalidate();
+            _hoverTarget = 0f;
+            _animTimer.Start();
         }
 
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
-            // нужно для получения событий колеса мыши
             if (CanFocus) Focus();
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            // пока курсор над слайдером, не прокручиваем родительскую панель
             if (e is HandledMouseEventArgs handled)
                 handled.Handled = true;
+
+            if (!WheelEnabled)
+                return;
 
             double deltaStep = _step > 0 ? _step : (_maximum - _minimum) / 50.0;
             if (deltaStep <= 0) return;
@@ -244,26 +292,14 @@ namespace NothingMusic
             int direction = Math.Sign(e.Delta);
             if (direction == 0) return;
 
-            // колесо вверх увеличивает значение (по всему слайдеру)
-            SetValue(_value + direction * deltaStep, true);
+            SetValueInternal(_targetValue + direction * deltaStep, true, !WindowsEffects.AnimationsEnabled);
         }
 
-        private bool IsThumbWheelZone(Point location)
+        protected override void Dispose(bool disposing)
         {
-            int trackHeight = 6;
-            int cy = Height / 2;
-            var trackRect = new Rectangle(SidePadding, cy - trackHeight / 2,
-                Math.Max(trackHeight, Width - SidePadding * 2), trackHeight);
-
-            double ratio = _maximum > _minimum ? (_value - _minimum) / (_maximum - _minimum) : 0;
-            ratio = Math.Clamp(ratio, 0, 1);
-            int thumbX = trackRect.X + (int)Math.Round(trackRect.Width * ratio);
-
-            int zoneSize = Math.Max(8, WheelZoneSize);
-            // вертикальная полоса под/вокруг ползунка: так прокрутка не "срывается",
-            // когда бегунок смещается, и зона остаётся компактной по ширине
-            var zone = new Rectangle(thumbX - zoneSize, 0, zoneSize * 2, Math.Max(1, Height));
-            return zone.Contains(location);
+            if (disposing)
+                _animTimer.Dispose();
+            base.Dispose(disposing);
         }
     }
 }
